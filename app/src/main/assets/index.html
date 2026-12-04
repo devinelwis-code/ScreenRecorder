@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Screen Recorder — THINITH Software Solutions</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top left, #0f172a, #020617 70%);
+      color: #f8fafc;
+      overflow-x: hidden;
+      position: relative;
+      padding: 20px;
+    }
+
+    /* Ambient Glowing Orbs */
+    .glow-orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(90px);
+      z-index: 0;
+      pointer-events: none;
+      opacity: 0.55;
+    }
+
+    .orb-1 {
+      width: 340px;
+      height: 340px;
+      background: #06b6d4;
+      top: 10%;
+      left: 18%;
+      animation: float 8s ease-in-out infinite alternate;
+    }
+
+    .orb-2 {
+      width: 380px;
+      height: 380px;
+      background: #6366f1;
+      bottom: 8%;
+      right: 16%;
+      animation: float 10s ease-in-out infinite alternate-reverse;
+    }
+
+    @keyframes float {
+      0% { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(25px, -25px) scale(1.08); }
+    }
+
+    /* Glassmorphism App Card */
+    .app-card {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 440px;
+      padding: 36px 32px;
+      border-radius: 24px;
+      background: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow:
+        0 25px 50px -12px rgba(0, 0, 0, 0.7),
+        0 0 35px rgba(6, 182, 212, 0.18),
+        inset 0 1px 0 rgba(255, 255, 255, 0.15);
+      text-align: center;
+    }
+
+    /* App Icon Badge */
+    .app-icon {
+      width: 60px;
+      height: 60px;
+      margin: 0 auto 18px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, rgba(6, 182, 212, 0.25), rgba(99, 102, 241, 0.25));
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      box-shadow: 0 0 20px rgba(6, 182, 212, 0.3);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .app-icon svg {
+      width: 30px;
+      height: 30px;
+      stroke: #38bdf8;
+      filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.6));
+    }
+
+    h1 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 6px;
+      background: linear-gradient(to right, #ffffff, #cbd5e1);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .subtitle {
+      font-size: 0.88rem;
+      color: #94a3b8;
+      margin-bottom: 24px;
+    }
+
+    /* Status Pill & Timer */
+    .status-panel {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 18px;
+      border-radius: 999px;
+      background: rgba(2, 6, 23, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      margin-bottom: 28px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: #cbd5e1;
+    }
+
+    .status-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #64748b;
+      transition: all 0.3s ease;
+    }
+
+    .status-panel.recording {
+      border-color: rgba(244, 63, 94, 0.45);
+      box-shadow: 0 0 18px rgba(244, 63, 94, 0.25);
+      color: #fecdd3;
+    }
+
+    .status-panel.recording .status-dot {
+      background: #f43f5e;
+      box-shadow: 0 0 10px #f43f5e;
+      animation: pulse 1.2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.55; }
+    }
+
+    .options { display: flex; justify-content: center; gap: 22px; margin-bottom: 22px; font-size: 0.88rem; color: #cbd5e1; }
+    .options label { display: flex; align-items: center; gap: 8px; }
+    .options input { width: 18px; height: 18px; accent-color: #06b6d4; }
+
+    /* Action Buttons */
+    .btn-group {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      margin-bottom: 28px;
+    }
+
+    button {
+      width: 100%;
+      padding: 14px 20px;
+      border-radius: 14px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      transition: all 0.25s ease;
+      border: 1px solid transparent;
+    }
+
+    #start {
+      background: linear-gradient(135deg, #06b6d4, #3b82f6);
+      color: #ffffff;
+      border-color: rgba(255, 255, 255, 0.2);
+      box-shadow: 0 8px 24px -4px rgba(6, 182, 212, 0.5);
+    }
+
+    #start:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 28px -2px rgba(6, 182, 212, 0.7);
+    }
+
+    #stop {
+      background: rgba(244, 63, 94, 0.16);
+      color: #fda4af;
+      border-color: rgba(244, 63, 94, 0.4);
+      box-shadow: 0 0 20px rgba(244, 63, 94, 0.15);
+    }
+
+    #stop:hover:not(:disabled) {
+      background: linear-gradient(135deg, #f43f5e, #e11d48);
+      color: #ffffff;
+      transform: translateY(-2px);
+      box-shadow: 0 12px 28px -2px rgba(244, 63, 94, 0.65);
+    }
+
+    button:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+      transform: none !important;
+      box-shadow: none !important;
+    }
+
+    /* Footer Branding */
+    .branding {
+      padding-top: 18px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 0.78rem;
+      color: #64748b;
+    }
+
+    .branding a {
+      display: inline-block;
+      margin-top: 4px;
+      color: #38bdf8;
+      text-decoration: none;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+      transition: all 0.2s ease;
+    }
+
+    .branding a:hover {
+      color: #7dd3fc;
+      text-shadow: 0 0 18px rgba(125, 211, 252, 0.85);
+    }
+  </style>
+</head>
+<body>
+  <div class="glow-orb orb-1"></div>
+  <div class="glow-orb orb-2"></div>
+
+  <main class="app-card">
+    <div class="app-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+        <line x1="8" y1="21" x2="16" y2="21"></line>
+        <line x1="12" y1="17" x2="12" y2="21"></line>
+        <circle cx="12" cy="10" r="2.5"></circle>
+      </svg>
+    </div>
+
+    <h1>Screen Capture Studio</h1>
+    <p class="subtitle">Offline Screen, System Audio &amp; Mic Recorder</p>
+
+    <div id="statusPanel" class="status-panel">
+      <span class="status-dot"></span>
+      <span id="statusText">Ready to Capture</span>
+    </div>
+
+    <div class="options">
+      <label><input type="checkbox" id="sys" checked> System audio</label>
+      <label><input type="checkbox" id="mic" checked> Microphone</label>
+    </div>
+
+    <div class="btn-group">
+      <button id="start">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+          <circle cx="12" cy="12" r="8"></circle>
+        </svg>
+        Start Recording
+      </button>
+
+      <button id="stop" disabled>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+          <rect x="6" y="6" width="12" height="12" rx="2"></rect>
+        </svg>
+        Stop &amp; Save
+      </button>
+    </div>
+
+    <footer class="branding">
+      <div>Powered by</div>
+      <a href="https://personal-infor.blogspot.com/" target="_blank" rel="noopener noreferrer">
+        THINITH Software Solutions
+      </a>
+    </footer>
+  </main>
+
+  <script>
+    const startBtn = document.getElementById('start');
+    const stopBtn = document.getElementById('stop');
+    const sysBox = document.getElementById('sys');
+    const micBox = document.getElementById('mic');
+    const statusPanel = document.getElementById('statusPanel');
+    const statusText = document.getElementById('statusText');
+
+    // The recording itself is done by the Android code; this page only controls it.
+    function refresh() {
+      const s = JSON.parse(Android.status());   // 0 idle, 1 starting, 2 recording, 3 saving
+      const recording = s.state === 2;
+      statusPanel.classList.toggle('recording', recording);
+      if (recording) {
+        const m = String(Math.floor(s.seconds / 60)).padStart(2, '0');
+        const x = String(s.seconds % 60).padStart(2, '0');
+        statusText.textContent = `Recording • ${m}:${x}`;
+      } else {
+        statusText.textContent = s.state === 1 ? 'Starting…' : s.message;
+      }
+      startBtn.disabled = sysBox.disabled = micBox.disabled = s.state !== 0;
+      stopBtn.disabled = !recording;
+    }
+
+    startBtn.onclick = () => Android.start(sysBox.checked, micBox.checked);
+    stopBtn.onclick = () => Android.stop();
+    refresh();
+    setInterval(refresh, 500);
+  </script>
+</body>
+</html>
