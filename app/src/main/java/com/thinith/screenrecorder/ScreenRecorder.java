@@ -45,7 +45,7 @@ class ScreenRecorder {
 
     private final Context context;
     private final MediaProjection projection;
-    private final boolean wantSystem, wantMic;
+    private final boolean wantSystem, wantMic, audioOnly;
     private final ErrorListener listener;
 
     private MediaCodec video, audio;
@@ -60,7 +60,8 @@ class ScreenRecorder {
     private MediaMuxer muxer;
     private boolean muxerStarted;
     private int videoTrack = -1, audioTrack = -1;
-    private int videoSamples;
+    private int videoSamples, audioSamples;
+    final String where;
     private long baseUs;
     // Encoded data that arrives before both tracks are known.
     private final List<Pending> pending = new ArrayList<>();
@@ -72,11 +73,13 @@ class ScreenRecorder {
     }
 
     ScreenRecorder(Context context, MediaProjection projection,
-                   boolean systemAudio, boolean mic, ErrorListener listener) {
+                   boolean systemAudio, boolean mic, boolean audioOnly, ErrorListener listener) {
         this.context = context;
         this.projection = projection;
         this.wantSystem = systemAudio;
         this.wantMic = mic;
+        this.audioOnly = audioOnly;
+        this.where = audioOnly ? "Music/ScreenRecordings" : "Movies/ScreenRecordings";
         this.listener = listener;
     }
 
@@ -86,19 +89,24 @@ class ScreenRecorder {
                 .getDisplay(Display.DEFAULT_DISPLAY).getRealMetrics(metrics);
 
         createOutput();
-        try {
-            createVideoEncoder(metrics, 1920);
-        } catch (Exception e) {
-            Log.w(TAG, "Full size not supported, using a smaller size", e);
-            if (video != null) video.release();
-            createVideoEncoder(metrics, 1280);
+        if (!audioOnly) {
+            try {
+                createVideoEncoder(metrics, 1920);
+            } catch (Exception e) {
+                Log.w(TAG, "Full size not supported, using a smaller size", e);
+                if (video != null) video.release();
+                createVideoEncoder(metrics, 1280);
+            }
         }
         if (wantSystem || wantMic) createAudio();
+        if (video == null && audio == null) throw new IllegalStateException("Nothing to record");
 
         baseUs = System.nanoTime() / 1000;
-        video.start();
-        videoThread = new Thread(() -> guard(this::videoLoop), "video");
-        videoThread.start();
+        if (video != null) {
+            video.start();
+            videoThread = new Thread(() -> guard(this::videoLoop), "video");
+            videoThread.start();
+        }
         if (audio != null) {
             audio.start();
             if (systemRecord != null) systemRecord.startRecording();
@@ -138,7 +146,7 @@ class ScreenRecorder {
         int size = Math.max(FRAMES * 8, AudioRecord.getMinBufferSize(
                 SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT) * 2);
 
-        if (wantSystem) {
+        if (wantSystem && projection != null) {
             AudioPlaybackCaptureConfiguration capture =
                     new AudioPlaybackCaptureConfiguration.Builder(projection)
                             .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
@@ -168,13 +176,16 @@ class ScreenRecorder {
     }
 
     private void createOutput() throws Exception {
-        String name = "Screen_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".mp4";
+        String stamp = new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(new Date());
         ContentValues values = new ContentValues();
-        values.put(MediaStore.Video.Media.DISPLAY_NAME, name);
-        values.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
-        values.put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/ScreenRecordings");
-        values.put(MediaStore.Video.Media.IS_PENDING, 1);
-        uri = context.getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
+        values.put(MediaStore.MediaColumns.DISPLAY_NAME, (audioOnly ? "AR_" : "SR_") + stamp + (audioOnly ? ".m4a" : ".mp4"));
+        values.put(MediaStore.MediaColumns.MIME_TYPE, audioOnly ? "audio/mp4" : "video/mp4");
+        values.put(MediaStore.MediaColumns.RELATIVE_PATH,
+                (audioOnly ? Environment.DIRECTORY_MUSIC : Environment.DIRECTORY_MOVIES) + "/ScreenRecordings");
+        values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+        uri = context.getContentResolver().insert(audioOnly
+                ? MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                : MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
         if (uri == null) throw new IllegalStateException("Cannot create video file");
         file = context.getContentResolver().openFileDescriptor(uri, "rw");
         muxer = new MediaMuxer(file.getFileDescriptor(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
@@ -274,7 +285,7 @@ class ScreenRecorder {
         if (isVideo) videoTrack = muxer.addTrack(format);
         else audioTrack = muxer.addTrack(format);
 
-        if (!muxerStarted && videoTrack >= 0 && (audio == null || audioTrack >= 0)) {
+        if (!muxerStarted && (video == null || videoTrack >= 0) && (audio == null || audioTrack >= 0)) {
             muxer.start();
             muxerStarted = true;
             for (Pending p : pending) writeNow(p.data, p.info, p.isVideo);
@@ -303,7 +314,7 @@ class ScreenRecorder {
 
     private void writeNow(ByteBuffer data, MediaCodec.BufferInfo info, boolean isVideo) {
         muxer.writeSampleData(isVideo ? videoTrack : audioTrack, data, info);
-        if (isVideo) videoSamples++;
+        if (isVideo) videoSamples++; else audioSamples++;
     }
 
     /** Stops everything. Returns true if a playable file was saved. Safe to call once. */
@@ -325,7 +336,7 @@ class ScreenRecorder {
 
         boolean ok = false;
         synchronized (this) {
-            if (muxerStarted && videoSamples > 0) {
+            if (muxerStarted && (audioOnly ? audioSamples : videoSamples) > 0) {
                 try {
                     muxer.stop();
                     ok = true;
@@ -346,7 +357,7 @@ class ScreenRecorder {
         if (uri != null) {
             if (ok) {
                 ContentValues values = new ContentValues();
-                values.put(MediaStore.Video.Media.IS_PENDING, 0);
+                values.put(MediaStore.MediaColumns.IS_PENDING, 0);
                 context.getContentResolver().update(uri, values, null, null);
             } else {
                 context.getContentResolver().delete(uri, null, null);

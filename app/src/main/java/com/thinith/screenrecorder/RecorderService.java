@@ -49,25 +49,30 @@ public class RecorderService extends Service {
         if (recorder != null) return;
         boolean systemAudio = intent.getBooleanExtra("sys", true);
         boolean mic = intent.getBooleanExtra("mic", true);
+        boolean audioOnly = intent.getBooleanExtra("audioOnly", false);
+        boolean needProjection = !audioOnly || systemAudio;
         try {
             // Must be in the foreground BEFORE asking for the projection (Android 10+).
-            int type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION;
+            int type = 0;
+            if (needProjection) type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION;
             if (mic && Build.VERSION.SDK_INT >= 30) {
                 type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
             }
             startForeground(1, notification(), type);
 
-            projection = getSystemService(MediaProjectionManager.class)
-                    .getMediaProjection(intent.getIntExtra("code", 0), intent.getParcelableExtra("data"));
-            // Fires when the user taps the system's own "Stop sharing" control.
-            projection.registerCallback(new MediaProjection.Callback() {
-                @Override
-                public void onStop() {
-                    finish(null);
-                }
-            }, main);
+            if (needProjection) {
+                projection = getSystemService(MediaProjectionManager.class)
+                        .getMediaProjection(intent.getIntExtra("code", 0), intent.getParcelableExtra("data"));
+                // Fires when the user taps the system's own "Stop sharing" control.
+                projection.registerCallback(new MediaProjection.Callback() {
+                    @Override
+                    public void onStop() {
+                        finish(null);
+                    }
+                }, main);
+            }
 
-            recorder = new ScreenRecorder(this, projection, systemAudio, mic,
+            recorder = new ScreenRecorder(this, projection, systemAudio, mic, audioOnly,
                     error -> main.post(() -> finish(error)));
             recorder.start();
             startedAt = SystemClock.elapsedRealtime();
@@ -89,13 +94,14 @@ public class RecorderService extends Service {
         state = SAVING;
         message = "Saving…";
         ScreenRecorder current = recorder;
+        String where = current.where;
         new Thread(() -> {
             boolean saved = current.stop();
             main.post(() -> {
                 recorder = null;
                 release();
                 if (!saved) message = "Recording failed" + (error == null ? "" : ": " + error);
-                else message = error == null ? "Saved to Movies/ScreenRecordings" : "Stopped early, file saved";
+                else message = error == null ? "Saved to " + where : "Stopped early, file saved";
                 state = IDLE;
                 stopForeground(STOP_FOREGROUND_REMOVE);
                 stopSelf();
@@ -132,7 +138,7 @@ public class RecorderService extends Service {
                 PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, "rec")
                 .setSmallIcon(R.drawable.ic_app)
-                .setContentTitle("Screen recording in progress")
+                .setContentTitle("Recording in progress")
                 .setContentIntent(open)
                 .setOngoing(true)
                 .addAction(new Notification.Action.Builder(null, "Stop & Save", stop).build())

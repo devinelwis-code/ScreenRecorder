@@ -1,6 +1,5 @@
 # Screen Recorder (Android 10 or newer)
-Records the screen with system audio and microphone into one MP4,
-saved to Movies/ScreenRecordings. Works offline.
+Pro version: Screen mode records the screen with system audio and/or microphone into an MP4 (Movies/ScreenRecordings). Audio mode records system audio and/or microphone into an M4A (Music/ScreenRecordings).
 
 ## Get the APK, option A: GitHub (no software to install)
 1. Create a new repository on github.com.

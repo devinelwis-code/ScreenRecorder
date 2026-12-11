@@ -27,6 +27,7 @@ public class MainActivity extends Activity {
 
     private boolean systemAudio = true;
     private boolean mic = true;
+    private boolean audioOnly = false;
     private boolean asking = false;
 
     @Override
@@ -35,6 +36,7 @@ public class MainActivity extends Activity {
         if (saved != null) {
             systemAudio = saved.getBoolean("sys", true);
             mic = saved.getBoolean("mic", true);
+            audioOnly = saved.getBoolean("audioOnly", false);
             asking = saved.getBoolean("asking", false);
         }
         WebView web = new WebView(this);
@@ -60,18 +62,20 @@ public class MainActivity extends Activity {
         super.onSaveInstanceState(out);
         out.putBoolean("sys", systemAudio);
         out.putBoolean("mic", mic);
+        out.putBoolean("audioOnly", audioOnly);
         out.putBoolean("asking", asking);
     }
 
     /** Methods callable from JavaScript. */
     private class Bridge {
         @JavascriptInterface
-        public void start(boolean wantSystemAudio, boolean wantMic) {
+        public void start(boolean wantSystemAudio, boolean wantMic, boolean wantAudioOnly) {
             runOnUiThread(() -> {
                 if (asking || RecorderService.state != RecorderService.IDLE) return;
                 asking = true;
                 systemAudio = wantSystemAudio;
                 mic = wantMic;
+                audioOnly = wantAudioOnly;
                 askPermissions();
             });
         }
@@ -129,6 +133,11 @@ public class MainActivity extends Activity {
     }
 
     private void askCapture() {
+        if (audioOnly && !systemAudio) {      // microphone only: no screen-share dialog needed
+            asking = false;
+            launch(0, null);
+            return;
+        }
         MediaProjectionManager manager = getSystemService(MediaProjectionManager.class);
         startActivityForResult(manager.createScreenCaptureIntent(), REQ_CAPTURE);
     }
@@ -141,12 +150,18 @@ public class MainActivity extends Activity {
             RecorderService.message = "Capture Cancelled";
             return;
         }
+        launch(result, data);
+    }
+
+    private void launch(int result, Intent data) {
         RecorderService.state = RecorderService.STARTING;
-        startForegroundService(new Intent(this, RecorderService.class)
+        Intent service = new Intent(this, RecorderService.class)
                 .setAction(RecorderService.ACTION_START)
                 .putExtra("code", result)
-                .putExtra("data", data)
                 .putExtra("sys", systemAudio)
-                .putExtra("mic", mic));
+                .putExtra("mic", mic)
+                .putExtra("audioOnly", audioOnly);
+        if (data != null) service.putExtra("data", data);
+        startForegroundService(service);
     }
 }
